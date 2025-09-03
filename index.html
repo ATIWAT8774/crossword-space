@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>นวัตกรรมเทคโนโลยีอวกาศ - 3D Crossword Game (Fixed)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&display=swap');
+        body { font-family: 'Kanit', sans-serif; background-color: #000011; color: white; min-height: 100vh; overflow-x: hidden; }
+        @keyframes move-twink-back { from {background-position:0 0;} to {background-position:-10000px 5000px;} }
+        .stars, .twinkling { position:absolute; top:0; left:0; right:0; bottom:0; width:100%; height:100%; display:block; z-index: -1; }
+        .stars { background:#000 url(https://www.script-tutorials.com/demos/360/images/stars.png) repeat top center; }
+        .twinkling{ background:transparent url(https://www.script-tutorials.com/demos/360/images/twinkling.png) repeat top center; animation:move-twink-back 200s linear infinite; }
+        
+        .crossword-grid { display: grid; grid-template-columns: repeat(25, 1fr); grid-template-rows: repeat(25, 1fr); gap: 2px; background: #2d3748; padding: 10px; border-radius: 15px; box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
+        
+        .cell {
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            height: 100%;
+            border: 1px solid #4a5568; background: #1a202c; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #e2e8f0; border-radius: 4px; transition: all 0.2s ease; position: relative;
+        }
+        .cell input { font-size: clamp(8px, 2vw, 14px); }
+        .cell-number { font-size: clamp(7px, 1.5vw, 10px); top: 1px; left: 2px; }
+
+        .cell.active { background: #4299e1; border-color: #63b3ed; color: white; }
+        .cell.highlight-word { background: #38bdf8; border-color: #7dd3fc; }
+        .cell.highlight-focus { transform: scale(1.1); box-shadow: 0 0 15px #facc15; border-color: #facc15; z-index: 10; }
+        .clue.highlight-clue { background: rgba(250, 204, 21, 0.2); border-left: 4px solid #facc15; padding-left: 12px !important; }
+        .cell.correct { background: #48bb78; border-color: #68d391; animation: correctPulse 0.5s ease; }
+        .cell.incorrect { background: #f56565; border-color: #fc8181; animation: incorrectShake 0.5s ease; }
+        @keyframes correctPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+        @keyframes incorrectShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+        .cell input { width: 100%; height: 100%; border: none; background: transparent; text-align: center; color: white; font-weight: bold; outline: none; text-transform: uppercase; padding: 0; margin: 0; }
+        .cell-number { position: absolute; color: #ffd700; font-weight: bold; }
+        .hint-button { background: linear-gradient(45deg, #ff6b6b, #ee5a24); border: none; color: white; padding: 8px 15px; border-radius: 20px; cursor: pointer; font-weight: 600; transition: all 0.3s ease; box-shadow: 0 4px 15px rgba(255, 107, 107, 0.3); }
+        .hint-button:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(255, 107, 107, 0.4); }
+        .check-button, .reveal-button { padding: 12px 24px; border-radius: 25px; cursor: pointer; font-weight: 600; transition: all 0.3s ease; }
+        .check-button { background: linear-gradient(45deg, #4ecdc4, #44a08d); box-shadow: 0 4px 15px rgba(78, 205, 196, 0.3); }
+        .check-button:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(78, 205, 196, 0.4); }
+        .reveal-button { background: linear-gradient(45deg, #ffa726, #ff7043); box-shadow: 0 4px 15px rgba(255, 167, 38, 0.3); }
+        .reveal-button:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(255, 167, 38, 0.4); }
+        .modal { display: none; position: fixed; z-index: 1000; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.8); backdrop-filter: blur(5px); }
+        .modal-content { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); margin: 2% auto; padding: 30px; border-radius: 20px; width: 90%; max-width: 800px; color: white; box-shadow: 0 25px 50px rgba(0,0,0,0.5); animation: modalSlideIn 0.3s ease-out; max-height: 90vh; overflow-y: auto; }
+        @keyframes modalSlideIn { from { transform: translateY(-50px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .close { color: #fff; float: right; font-size: 28px; font-weight: bold; cursor: pointer; transition: color 0.3s ease; }
+        .close:hover { color: #ffd700; }
+        .model-3d-container { width: 100%; height: 300px; background: #000; border-radius: 10px; margin: 20px 0; position: relative; overflow: hidden; }
+        .video-container { position: relative; width: 100%; border-radius: 10px; margin: 20px 0; overflow: hidden; aspect-ratio: 16 / 9; }
+        .video-container iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        .tech-icon { font-size: 2.5rem; color: #4fd1c7; margin: 0 15px; }
+        .translucent-border { border: 2px solid rgba(255, 215, 0, 0.5); border-radius: 20px; background: rgba(45, 55, 72, 0.6); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+        .stats-panel { background: linear-gradient(45deg, #667eea, #764ba2); border-radius: 15px; padding: 20px; color: white; box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
+        .stat-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.2); }
+        .stat-item:last-child { border-bottom: none; }
+        .progress-bar { width: 100%; height: 20px; background: rgba(255,255,255,0.2); border-radius: 10px; overflow: hidden; margin-top: 10px; }
+        .progress-fill { height: 100%; background: linear-gradient(45deg, #4ecdc4, #44a08d); transition: width 0.5s ease; border-radius: 10px; }
+        #currentClueDisplay { background: rgba(0, 0, 17, 0.7); backdrop-filter: blur(5px); border: 1px solid #4a5568; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; text-align: center; font-size: 1.1rem; color: #facc15; min-height: 50px; transition: all 0.3s ease; }
+    </style>
+</head>
+<body class="p-4">
+    <div class="stars"></div>
+    <div class="twinkling"></div>
+
+    <div class="max-w-7xl mx-auto">
+        <header class="text-center mb-8 translucent-border p-6">
+            <div class="flex items-center justify-center mb-4">
+                <i class="fas fa-rocket tech-icon"></i>
+                <h1 class="text-3xl md:text-4xl font-bold text-white">นวัตกรรมเทคโนโลยีอวกาศ</h1>
+                <i class="fas fa-satellite tech-icon"></i>
+            </div>
+            <p class="text-lg md:text-xl text-gray-200 font-light">รายวิชาวิทยาศาสตร์โลกและอวกาศ ว30110</p>
+            <p class="text-base md:text-lg text-gray-300 mt-2">ครูผู้สอน : ครูอรทัย รักคำ</p>
+        </header>
+
+        <main class="flex flex-col gap-6">
+
+            <section class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+
+                <div class="lg:col-span-3">
+                    <div class="translucent-border p-4 md:p-6">
+                        <div class="flex items-center justify-center mb-4">
+                            <i class="fas fa-puzzle-piece text-2xl text-yellow-400 mr-3"></i>
+                            <h2 class="text-2xl font-bold text-white">3D Crossword Puzzle</h2>
+                        </div>
+                        <div id="currentClueDisplay">คลิกที่ช่องเพื่อเริ่ม</div>
+                        <div class="crossword-grid mx-auto" id="crosswordGrid">
+                            </div>
+                        <div class="flex justify-center gap-4 mt-6">
+                            <button class="check-button" onclick="checkAnswers()">
+                                <i class="fas fa-check-circle mr-2"></i>ตรวจคำตอบ
+                            </button>
+                            <button class="reveal-button" onclick="revealAnswers()">
+                                <i class="fas fa-eye mr-2"></i>เฉลยคำตอบ
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-2">
+                    <div class="translucent-border p-6">
+                        <div class="flex items-center mb-4">
+                            <i class="fas fa-lightbulb text-2xl text-yellow-400 mr-3"></i>
+                            <h3 class="text-xl font-bold text-white">คำใบ้</h3>
+                        </div>
+                        <div class="space-y-3">
+                            <div class="bg-gray-800/50 p-3 rounded-lg">
+                                <h4 class="text-yellow-400 font-semibold mb-2"><i class="fas fa-arrow-right mr-2"></i>แนวนอน (Across)</h4>
+                                <div id="across-clues" class="space-y-2 text-base"></div>
+                            </div>
+                            <div class="bg-gray-800/50 p-3 rounded-lg">
+                                <h4 class="text-yellow-400 font-semibold mb-2"><i class="fas fa-arrow-down mr-2"></i>แนวตั้ง (Down)</h4>
+                                <div id="down-clues" class="space-y-2 text-base"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="stats-panel">
+                <div class="flex items-center mb-4">
+                    <i class="fas fa-chart-bar text-2xl text-yellow-400 mr-3"></i>
+                    <h3 class="text-xl font-bold">สถิติ</h3>
+                </div>
+                <div class="space-y-3">
+                    <div class="stat-item">
+                        <span><i class="fas fa-check-circle text-green-400 mr-2"></i>คำตอบถูก</span>
+                        <span id="correctCount" class="font-bold text-green-400">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span><i class="fas fa-times-circle text-red-400 mr-2"></i>คำตอบผิด</span>
+                        <span id="incorrectCount" class="font-bold text-red-400">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span><i class="fas fa-percentage text-blue-400 mr-2"></i>ความสำเร็จ</span>
+                        <span id="percentage" class="font-bold text-blue-400">0%</span>
+                    </div>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                </div>
+                <div class="mt-4 text-center">
+                    <button class="hint-button" onclick="resetGame()">
+                        <i class="fas fa-redo mr-2"></i>เริ่มใหม่
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <footer class="text-center mt-8 translucent-border p-6">
+             <div class="flex items-center justify-center mb-3">
+                <i class="fas fa-users text-2xl text-blue-400 mr-3"></i>
+                <h3 class="text-xl font-bold text-white">จัดทำโดย</h3>
+            </div>
+            <p class="text-gray-300 text-sm leading-relaxed">
+                นายนันท์นิพิฐ ยศชู นายพีรเดช อดุลย์อารยะรังษี นายรัฐพงษ์ สุขชนะ 
+                นายพงศภัค สุขเจริญ นายอธิวัฒน์ ทิมทอง นางสาวณิชาธาร คงมั่น 
+                นางสาวทัตนิชา ชัยสุรินทร์ นางสาวลักษมณ จันทร์นาม
+            </p>            <p class="text-gray-300 text-sL leading-relaxed">
+                ชั้นมัธยมศึกษาปีที่ 6/10
+            </p>
+        </footer>
+    </div>
+
+    <div id="hintModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal()">&times;</span>
+            <div id="modalContent"></div>
+        </div>
+    </div>
+
+    <script>
+        // --- GAME CONSTANTS ---
+        const GRID_SIZE = 25;
+
+        // --- GAME STATE ---
+        let activeCell = { row: -1, col: -1 };
+        let activeDirection = 'across';
+
+        // =================================================================================
+        // ===       Data Section: Layout and Clues are defined here                   ===
+        // =================================================================================
+        const crosswordLayout = [
+            [" ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", "T", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", "S", "A", "T", "E", "L", "L", "I", "T", "E", " ", "E", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "R", " ", " ", " ", " ", " ", " ", " ", " ", "L", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "T", " ", " ", " ", " ", " ", " ", " ", " ", "E", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "I", " ", " ", " ", " ", " ", " ", " ", " ", "S", " ", " ", " ", "S", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "F", " ", " ", " ", " ", " ", " ", " ", " ", "C", " ", " ", " ", "O", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "I", " ", " ", " ", " ", " ", "S", " ", " ", "O", " ", " ", " ", "L", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "C", " ", " ", " ", " ", " ", "P", " ", " ", "P", " ", " ", " ", "A", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "A", " ", "U", "V", "T", "R", "A", "C", "K", "E", "R", " ", " ", "R", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "L", " ", " ", " ", " ", " ", "C", " ", " ", " ", " ", " ", " ", "C", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "I", "N", "F", "R", "A", "R", "E", "D", "T", "H", "E", "R", "M", "O", "M", "E", "T", "E", "R", " ", " ", " ", " "],
+            [" ", " ", "H", " ", " ", " ", " ", " ", "S", " ", " ", " ", " ", " ", " ", "E", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "E", " ", " ", " ", " ", " ", "T", " ", " ", " ", " ", " ", " ", "L", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", "C", "E", "L", "E", "S", "T", "I", "A", "L", "B", "O", "D", "Y", " ", "L", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "A", " ", " ", " ", " ", " ", "T", " ", " ", " ", " ", " ", " ", "S", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "R", " ", " ", " ", " ", " ", "I", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "T", " ", " ", "R", " ", " ", "O", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "P", " ", " ", "O", " ", " ", "N", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "U", " ", " ", "C", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", "M", " ", " ", "K", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", "S", "P", "A", "C", "E", "C", "R", "A", "F", "T", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", " ", " ", " ", "T", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "],
+            [" ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " ", " "]
+        ];
+
+        // This is the single source of truth for all clue and word data.
+        const crosswordData = {
+            words: [
+                { number: 2, direction: 'across', row: 2, col: 1, clue: 'สิ่งที่โคจรรอบดาวเคราะห์', word: 'SATELLITE' },
+                { number: 6, direction: 'across', row: 9, col: 4, clue: 'เครื่องมือวัดรังสียูวี', word: 'UVTRACKER' },
+                { number: 7, direction: 'across', row: 11, col: 2, clue: 'เครื่องวัดอุณหภูมิแบบไม่สัมผัส', word: 'INFRAREDTHERMOMETER' },
+                { number: 8, direction: 'across', row: 14, col: 1, clue: 'วัตถุบนท้องฟ้า', word: 'CELESTIALBODY' },
+                { number: 10, direction: 'across', row: 21, col: 1, clue: 'ยานอวกาศ', word: 'SPACECRAFT' },
+                { number: 1, direction: 'down', row: 1, col: 11, clue: 'กล้องส่องทางไกลสำหรับดูดาว', word: 'TELESCOPE' },
+                { number: 3, direction: 'down', row: 2, col: 2, clue: 'เทคโนโลยีปั๊มหัวใจเทียม', word: 'ARTIFICIALHEARTPUMP' },
+                { number: 4, direction: 'down', row: 5, col: 15, clue: 'แผงเซลล์แสงอาทิตย์', word: 'SOLARCELLS' },
+                { number: 5, direction: 'down', row: 7, col: 8, clue: 'ห้องปฏิบัติการลอยฟ้า', word: 'SPACESTATION' },
+                { number: 9, direction: 'down', row: 17, col: 5, clue: 'ยานพาหนะส่งดาวเทียม', word: 'ROCKET' }
+            ]
+        };
+        
+        const originalHintsData = {
+            telescope: { title: 'กล้องโทรทรรศน์ 🔭', icon: 'fa-solid fa-satellite-dish', summary: ['<b>คืออะไร:</b> อุปกรณ์สำหรับสังเกตวัตถุท้องฟ้าที่อยู่ห่างไกล','<b>ประเภทหลัก:</b> กล้องหักเหแสง (ดูดาวเคราะห์), กล้องสะท้อนแสง (ดูกาแล็กซี), กล้องผสม (อเนกประสงค์)','<b>ข้อดี:</b> ช่วยให้มองเห็นวัตถุที่ไกลและจางได้, เป็นเครื่องมือสำคัญทางดาราศาสตร์','<b>ข้อควรระวัง:</b> ห้ามใช้ส่องดูดวงอาทิตย์โดยตรง'], video: 'Yw677cbQQoI' },
+            spacecraft: { title: 'ยานอวกาศ 🚀', icon: 'fa-solid fa-rocket', summary: ['<b>คืออะไร:</b> ยานพาหนะที่ออกแบบเพื่อเดินทางในอวกาศ','<b>ประเภทหลัก:</b> ยานสำรวจ (ไร้คนขับ), ยานที่มีมนุษย์ควบคุม, สถานีอวกาศ','<b>ประโยชน์:</b> ใช้สำรวจดาวเคราะห์, ทดลองในสภาวะไร้น้ำหนัก, พัฒนาเทคโนโลยีสื่อสาร','<b>เทคโนโลยีสำคัญ:</b> ระบบขับเคลื่อน, ระบบช่วยพยุงชีพ, ระบบสื่อสาร'], video: 'PBvgiyYNcWU' },
+            celestialbody: { title: 'วัตถุท้องฟ้า ✨', icon: 'fa-solid fa-star', summary: ['<b>คืออะไร:</b> วัตถุที่เกิดขึ้นเองตามธรรมชาติในเอกภพ','<b>ประเภทหลัก:</b> ดาวฤกษ์, ดาวเคราะห์, ดวงจันทร์, ดาวหาง, ดาวตก, กาแล็กซี','<b>ตัวอย่าง:</b> ดวงอาทิตย์, โลก, ดวงจันทร์, กาแล็กซีทางช้างเผือก'], video: 'My5FcIq9DHY' },
+            spacestation: { title: 'สถานีอวกาศ 🛰️', icon: 'fa-solid fa-satellite', summary: ['<b>คืออะไร:</b> สิ่งก่อสร้างที่มนุษย์สร้างขึ้นเพื่ออาศัยและทำงานในอวกาศระยะยาว','<b>ลักษณะสำคัญ (ISS):</b> เป็นห้องปฏิบัติการลอยฟ้า, โคจรรอบโลกทุกๆ 92 นาที','<b>ประโยชน์:</b> ทำการทดลองในสภาวะไร้แรงโน้มถ่วง, ศึกษาดาราศาสตร์, เตรียมภารกิจสำรวจระยะไกล','<b>ความท้าทาย:</b> นักบินอวกาศต้องเผชิญรังสี, ค่าใช้จ่ายในการบำรุงรักษาสูง'], video: 'R4ucJyHiw8I' },
+            rocket: { title: 'จรวด', icon: 'fa-solid fa-jet-fighter', summary: ['<b>คืออะไร:</b> ยานพาหนะที่ขับเคลื่อนด้วยหลักการแรงกิริยาและปฏิกิริยา (Action-Reaction)','<b>ส่วนประกอบหลัก:</b> โครงสร้าง, น้ำหนักบรรทุก (Payload), ระบบนำทาง, ระบบขับเคลื่อน','<b>ประโยชน์:</b> เป็นเทคโนโลยีเดียวที่ส่งวัตถุให้พ้นแรงโน้มถ่วงโลกได้, ใช้ในการสำรวจอวกาศ','<b>หลักการทำงาน:</b> พ่นแก๊สร้อนความเร็วสูงออกมา ทำให้ตัวจรวดเคลื่อนที่ไปทิศตรงข้าม'], video: 'cJ6toQGbqW0' },
+            satellite: { title: 'ดาวเทียม', icon: 'fa-solid fa-satellite', summary: ['<b>คืออะไร:</b> วัตถุที่มนุษย์สร้างขึ้นและส่งไปโคจรรอบโลก','<b>ประเภทหลัก:</b> สื่อสาร, สำรวจทรัพยากร, นำทาง (GPS), การทหาร','<b>วงโคจรสำคัญ:</b> วงโคจรต่ำ (LEO), วงโคจรปานกลาง (MEO), วงโคจรค้างฟ้า (GEO)','<b>หลักการทำงาน:</b> ใช้พลังงานจากแผงโซลาร์เซลล์, รับส่งข้อมูลกับสถานีภาคพื้นดิน'], video: 'Xy7DpDE60i8' },
+            uvtracker: { title: 'เครื่องวัดรังสีไวโอเลต ☀️', icon: 'fa-solid fa-sun', summary: ['<b>คืออะไร:</b> อุปกรณ์ที่ใช้วัดความเข้มของรังสีอัลตราไวโอเลต (UV)','<b>ประโยชน์:</b> ช่วยประเมินความเสี่ยงจากแสงแดด, ใช้วัดปริมาณรังสีในอุตสาหกรรม','<b>ข้อควรระวัง:</b> เซ็นเซอร์อาจเสื่อมสภาพ, ควรมีการสอบเทียบ (Calibrate) สม่ำเสมอ'], video: 'v1SrEnhcqMA' },
+            solarcells: { title: 'เซลล์สุริยะ 🔋', icon: 'fa-solid fa-solar-panel', summary: ['<b>คืออะไร:</b> อุปกรณ์ที่เปลี่ยนพลังงานแสงอาทิตย์เป็นพลังงานไฟฟ้าโดยตรง','<b>ประเภทหลัก:</b> โมโนคริสตัลไลน์ (ประสิทธิภาพสูงสุด), โพลีคริสตัลไลน์, ฟิล์มบาง','<b>ข้อดี:</b> เป็นพลังงานสะอาด, ไม่มีวันหมด, ค่าบำรุงรักษาต่ำ','<b>ข้อเสีย:</b> ผลิตไฟฟ้าได้เฉพาะเมื่อมีแสง, ต้นทุนติดตั้งสูง'], video: 'NVSHLe7SLWs' },
+            infraredthermometer: { title: 'เครื่องวัดอุณหภูมิอินฟราเรด 🌡️', icon: 'fa-solid fa-thermometer', summary: ['<b>คืออะไร:</b> อุปกรณ์ที่ใช้เซ็นเซอร์อินฟราเรดตรวจจับความร้อนจากเยื่อแก้วหู','<b>ข้อดี:</b> วัดผลได้รวดเร็ว (1–3 วินาที), ใช้งานสะดวก, เหมาะสำหรับเด็กเล็ก','<b>ข้อควรระวัง:</b> หากสอดไม่ถูกตำแหน่งหรือมีขี้หูอาจคลาดเคลื่อน','<b>วิธีใช้:</b> ดึงใบหูเพื่อให้ช่องหูตรง, สอดหัววัดให้พอดี, กดปุ่มวัด'], video: 'kkf0y1fCboY' },
+            artificialheartpump: { title: 'เครื่องปั๊มหัวใจเทียม ❤️', icon: 'fa-solid fa-heart-pulse', summary: ['<b>คืออะไร:</b> อุปกรณ์ช่วยสูบฉีดเลือดแทนหัวใจจริงในผู้ป่วยภาวะหัวใจล้มเหลว','<b>ประโยชน์:</b> พยุงการทำงานของหัวใจ, เพิ่มคุณภาพชีวิต, เป็นสะพานรอการปลูกถ่ายหัวใจ','<b>เหมาะกับใคร:</b> ผู้ป่วยหัวใจล้มเหลวระยะสุดท้าย, ผู้ป่วยที่ร่างกายเล็ก'], video: 'mOZIYoq32SQ' }
+        };
+        
+        // =================================================================================
+            
+        let gameStats = { correct: 0, incorrect: 0, total: crosswordData.words.length };
+        const gridElement = document.getElementById('crosswordGrid');
+        const acrossCluesContainer = document.getElementById('across-clues');
+        const downCluesContainer = document.getElementById('down-clues');
+        const currentClueDisplay = document.getElementById('currentClueDisplay');
+        
+        function initializeGame() {
+            createGrid();
+            populateClues();
+            updateStats();
+        }
+
+        function createGrid() {
+            gridElement.innerHTML = '';
+            const numberLocations = {};
+            crosswordData.words.forEach(clue => {
+                numberLocations[`${clue.row}-${clue.col}`] = clue.number;
+            });
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell';
+                    cell.id = `cell-${r}-${c}`;
+                    const letter = crosswordLayout[r][c];
+                    if (letter !== ' ') {
+                        cell.classList.add('active');
+                        const number = numberLocations[`${r}-${c}`];
+                        if (number) {
+                            const numberSpan = document.createElement('span');
+                            numberSpan.className = 'cell-number';
+                            numberSpan.textContent = number;
+                            cell.appendChild(numberSpan);
+                        }
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.maxLength = 1;
+                        input.dataset.row = r;
+                        input.dataset.col = c;
+                        input.dataset.answer = letter;
+                        input.addEventListener('input', handleInput);
+                        input.addEventListener('keydown', handleKeyDown);
+                        input.addEventListener('focus', handleFocus);
+                        input.addEventListener('click', handleClick);
+                        cell.appendChild(input);
+                    }
+                    gridElement.appendChild(cell);
+                }
+            }
+        }
+        
+        function populateClues() {
+            acrossCluesContainer.innerHTML = '';
+            downCluesContainer.innerHTML = '';
+            const createClueElement = (word) => {
+                const clueDiv = document.createElement('div');
+                clueDiv.className = 'flex justify-between items-center clue p-2 rounded transition-all duration-200 cursor-pointer';
+                clueDiv.id = `clue-${word.number}-${word.direction}`;
+                clueDiv.onclick = () => focusWord(word.number, word.direction);
+                const wordKey = word.word.toLowerCase();
+                clueDiv.innerHTML = `<span><b>${word.number}.</b> ${word.clue}</span><button class="hint-button text-xs ml-2" onclick="event.stopPropagation(); showHint('${wordKey}')"><i class="fas fa-cube mr-1"></i>3D</button>`;
+                return clueDiv;
+            };
+            crosswordData.words.filter(w => w.direction === 'across').sort((a,b)=> a.number - b.number).forEach(word => acrossCluesContainer.appendChild(createClueElement(word)));
+            crosswordData.words.filter(w => w.direction === 'down').sort((a,b)=> a.number - b.number).forEach(word => downCluesContainer.appendChild(createClueElement(word)));
+        }
+
+        function handleFocus(e) { setActiveCell(parseInt(e.target.dataset.row), parseInt(e.target.dataset.col)); }
+        function handleClick(e) {
+            const r = parseInt(e.target.dataset.row);
+            const c = parseInt(e.target.dataset.col);
+            const currentWords = crosswordData.words.filter(w => {
+                if (w.direction === 'across') return r === w.row && c >= w.col && c < w.col + w.word.length;
+                if (w.direction === 'down') return c === w.col && r >= w.row && r < w.row + w.word.length;
+                return false;
+            });
+            if (activeCell.row === r && activeCell.col === c && currentWords.length > 1) {
+                 activeDirection = activeDirection === 'across' ? 'down' : 'across';
+            }
+            setActiveCell(r, c);
+        }
+        function handleInput(e) {
+            const r = parseInt(e.target.dataset.row);
+            const c = parseInt(e.target.dataset.col);
+            if (e.target.value) {
+                const nextR = activeDirection === 'down' ? r + 1 : r;
+                const nextC = activeDirection === 'across' ? c + 1 : c;
+                focusCell(nextR, nextC);
+            }
+        }
+        function handleKeyDown(e) {
+            const r = parseInt(e.target.dataset.row);
+            const c = parseInt(e.target.dataset.col);
+            let nextR = r, nextC = c;
+            switch(e.key) {
+                case 'ArrowUp': nextR--; e.preventDefault(); break;
+                case 'ArrowDown': nextR++; e.preventDefault(); break;
+                case 'ArrowLeft': nextC--; e.preventDefault(); break;
+                case 'ArrowRight': nextC++; e.preventDefault(); break;
+                case 'Backspace':
+                    if (!e.target.value) {
+                        nextR = activeDirection === 'down' ? r - 1 : r;
+                        nextC = activeDirection === 'across' ? c - 1 : c;
+                        e.preventDefault();
+                    }
+                    break;
+                 case 'Enter': 
+                     const currentWords = crosswordData.words.filter(w => {
+                        if (w.direction === 'across') return r === w.row && c >= w.col && c < w.col + w.word.length;
+                        if (w.direction === 'down') return c === w.col && r >= w.row && r < w.row + w.word.length;
+                        return false;
+                    });
+                    if (currentWords.length > 1) {
+                        activeDirection = activeDirection === 'across' ? 'down' : 'across';
+                        setActiveCell(r, c);
+                    }
+                    e.preventDefault();
+                    break;
+                default: return;
+            }
+            if (nextR !== r || nextC !== c) focusCell(nextR, nextC);
+        }
+        function setActiveCell(r, c) {
+            activeCell = { row: r, col: c };
+            highlightActive();
+        }
+        function highlightActive() {
+            document.querySelectorAll('.highlight-word, .highlight-focus, .highlight-clue').forEach(el => el.classList.remove('highlight-word', 'highlight-focus', 'highlight-clue'));
+            const cell = document.getElementById(`cell-${activeCell.row}-${activeCell.col}`);
+            if (!cell || !cell.classList.contains('active')) { currentClueDisplay.textContent = 'เลือกคำใบ้'; return; }
+            
+            cell.querySelector('input').focus();
+            cell.classList.add('highlight-focus');
+
+            const currentWords = crosswordData.words.filter(w => {
+                if (w.direction === 'across') return activeCell.row === w.row && activeCell.col >= w.col && activeCell.col < w.col + w.word.length;
+                if (w.direction === 'down') return activeCell.col === w.col && activeCell.row >= w.row && activeCell.row < w.row + w.word.length;
+                return false;
+            });
+
+            let wordToHighlight = currentWords.find(w => w.direction === activeDirection) || currentWords[0];
+            
+            if (wordToHighlight) {
+                activeDirection = wordToHighlight.direction;
+                for (let i = 0; i < wordToHighlight.word.length; i++) {
+                    const r = wordToHighlight.direction === 'across' ? wordToHighlight.row : wordToHighlight.row + i;
+                    const c = wordToHighlight.direction === 'across' ? wordToHighlight.col + i : wordToHighlight.col;
+                    document.getElementById(`cell-${r}-${c}`)?.classList.add('highlight-word');
+                }
+                document.getElementById(`clue-${wordToHighlight.number}-${wordToHighlight.direction}`)?.classList.add('highlight-clue');
+                currentClueDisplay.innerHTML = `<strong>${wordToHighlight.number} ${wordToHighlight.direction === 'across' ? 'แนวนอน' : 'แนวตั้ง'}:</strong> ${wordToHighlight.clue}`;
+            }
+        }
+        function focusCell(r, c) {
+            if (r >= 0 && r < GRID_SIZE && c >= 0 && c < GRID_SIZE) {
+                const cell = document.getElementById(`cell-${r}-${c}`);
+                if (cell && cell.classList.contains('active')) {
+                    cell.querySelector('input').focus();
+                }
+            }
+        }
+        function focusWord(number, direction){
+            const wordData = crosswordData.words.find(w => w.number == number && w.direction == direction);
+            if(wordData){
+                activeDirection = direction;
+                focusCell(wordData.row, wordData.col);
+            }
+        }
+        function checkAnswers() {
+            let correctWords = new Set();
+            let attemptedWords = 0;
+            crosswordData.words.forEach(wordData => {
+                let userWord = '';
+                let isComplete = true;
+                for (let i = 0; i < wordData.word.length; i++) {
+                    const r = wordData.direction === 'across' ? wordData.row : wordData.row + i;
+                    const c = wordData.direction === 'across' ? wordData.col + i : wordData.col;
+                    const input = document.getElementById(`cell-${r}-${c}`).querySelector('input');
+                    if (!input.value) isComplete = false;
+                    userWord += input.value.toUpperCase();
+                }
+                if (isComplete) {
+                    attemptedWords++;
+                    if (userWord === wordData.word) {
+                        correctWords.add(wordData.number + '-' + wordData.direction);
+                    }
+                }
+            });
+            document.querySelectorAll('.cell.active').forEach(cell => {
+                cell.classList.remove('correct', 'incorrect');
+                const input = cell.querySelector('input');
+                const r = parseInt(input.dataset.row);
+                const c = parseInt(input.dataset.col);
+                
+                const wordsInCell = crosswordData.words.filter(w => {
+                     if (w.direction === 'across') return r === w.row && c >= w.col && c < w.col + w.word.length;
+                     if (w.direction === 'down') return c === w.col && r >= w.row && r < w.row + w.word.length;
+                     return false;
+                });
+
+                const isCorrect = wordsInCell.some(w => correctWords.has(w.number + '-' + w.direction));
+                if (isCorrect) {
+                    cell.classList.add('correct');
+                } else if (input.value) {
+                    cell.classList.add('incorrect');
+                }
+            });
+            gameStats.correct = correctWords.size;
+            gameStats.incorrect = attemptedWords - correctWords.size;
+            updateStats();
+        }
+        function revealAnswers() {
+            crosswordData.words.forEach(wordData => {
+                const {word, row, col, direction} = wordData;
+                for (let i = 0; i < word.length; i++) {
+                    const r = direction === 'across' ? row : row + i;
+                    const c = direction === 'across' ? col + i : col;
+                    const cell = document.getElementById(`cell-${r}-${c}`);
+                    cell.querySelector('input').value = word[i];
+                    cell.classList.remove('incorrect');
+                    cell.classList.add('correct');
+                }
+            });
+            gameStats.correct = gameStats.total;
+            gameStats.incorrect = 0;
+            updateStats();
+        }
+        function resetGame() {
+            document.querySelectorAll('.cell input').forEach(input => {
+                input.value = '';
+                input.parentElement.classList.remove('correct', 'incorrect', 'highlight-word', 'highlight-focus');
+            });
+            document.querySelectorAll('.clue').forEach(c => c.classList.remove('highlight-clue'));
+            gameStats.correct = 0;
+            gameStats.incorrect = 0;
+            updateStats();
+            currentClueDisplay.textContent = 'คลิกที่ช่องเพื่อเริ่ม';
+        }
+        function updateStats() {
+            document.getElementById('correctCount').textContent = gameStats.correct;
+            document.getElementById('incorrectCount').textContent = gameStats.incorrect;
+            const percentage = gameStats.total > 0 ? Math.round((gameStats.correct / gameStats.total) * 100) : 0;
+            document.getElementById('percentage').textContent = percentage + '%';
+            document.getElementById('progressFill').style.width = percentage + '%';
+            if (gameStats.correct === gameStats.total) {
+                setTimeout(() => { alert('🎉 ยินดีด้วย! คุณทำ Crossword สำเร็จแล้ว! 🚀'); }, 500);
+            }
+        }
+        function showHint(hintKey) {
+            const hint = originalHintsData[hintKey];
+            if (!hint) { console.error("Hint not found for key:", hintKey); return; }
+            const modalContent = document.getElementById('modalContent');
+            
+            const summaryHTML = hint.summary.map(point => `<p class="text-gray-200 text-left">${point}</p>`).join('');
+            const videoEmbedUrl = `https://www.youtube.com/embed/${hint.video}`;
+
+            modalContent.innerHTML = `
+                <div class="text-center mb-6">
+                    <i class="fas ${hint.icon} text-4xl text-yellow-400 mb-3"></i>
+                    <h2 class="text-2xl font-bold">${hint.title}</h2>
+                </div>
+                <div class="model-3d-container" id="model3d-${hintKey}"></div>
+                <div class="video-container">
+                    <iframe src="${videoEmbedUrl}" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+                </div>
+                <div class="bg-gray-800 p-4 rounded-lg">
+                    <h3 class="text-lg font-semibold text-yellow-400 mb-3"><i class="fas fa-list-ul mr-2"></i>ข้อมูลสรุป</h3>
+                    <div class="space-y-2 text-base">${summaryHTML}</div>
+                </div>`;
+            
+            document.getElementById('hintModal').style.display = 'block';
+            setTimeout(() => {
+                const container = document.getElementById(`model3d-${hintKey}`);
+                if (container) create3DModel(hintKey, container);
+            }, 100);
+        }
+        function closeModal() { document.getElementById('hintModal').style.display = 'none'; }
+        window.onclick = function(event) { if (event.target == document.getElementById('hintModal')) { closeModal(); } }
+        
+        function create3DModel(type, container) {
+            if (container.querySelector('canvas')) { container.innerHTML = ''; };
+            const scene = new THREE.Scene();
+            const camera = new THREE.PerspectiveCamera(75, container.offsetWidth / container.offsetHeight, 0.1, 1000);
+            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(container.offsetWidth, container.offsetHeight);
+            renderer.setClearColor(0x000000, 0);
+            container.appendChild(renderer.domElement);
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+            directionalLight.position.set(2, 2, 5);
+            scene.add(directionalLight);
+
+            let object;
+            let scale = 1.0;
+            switch(type) {
+                case 'telescope': object = createTelescope(); scale = 1.2; break;
+                case 'spacecraft': object = createSpacecraft(); scale = 1.2; break;
+                case 'spacestation': object = createSpaceStation(); break;
+                case 'satellite': object = createSatellite(); break;
+                case 'rocket': object = createRocket(); break;
+                case 'solarcells': object = createSolarPanel(); break;
+                case 'infraredthermometer': object = createThermometer(); scale = 1.5; break;
+                case 'artificialheartpump': object = createHeartPump(); break;
+                case 'uvtracker': object = createUVTracker(); scale = 1.5; break;
+                case 'celestialbody': object = createCelestialBody(); break;
+                default: object = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x00ff00 }));
+            }
+            object.scale.set(scale, scale, scale);
+            scene.add(object);
+            camera.position.z = 4;
+            function animate() {
+                requestAnimationFrame(animate);
+                object.rotation.y += 0.01;
+                object.rotation.x += 0.005;
+                renderer.render(scene, camera);
+            }
+            animate();
+        }
+
+        function createTelescope() {
+            const group = new THREE.Group();
+            const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 3, 16), new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.4 }));
+            tube.rotation.z = Math.PI / 2; group.add(tube);
+            const eyepiece = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.5, 8), new THREE.MeshStandardMaterial({ color: 0x333333 }));
+            eyepiece.position.set(-1.7, 0, 0); eyepiece.rotation.z = Math.PI / 2; group.add(eyepiece);
+            const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.1, 16), new THREE.MeshPhysicalMaterial({ color: 0xadd8e6, transparent: true, opacity: 0.5, roughness: 0.1, transmission: 1 }));
+            lens.position.set(1.5, 0, 0); lens.rotation.z = Math.PI / 2; group.add(lens);
+            return group;
+        }
+
+        function createSpacecraft() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.5, 8), new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.9, roughness: 0.3 }));
+            group.add(body);
+            const wingShape = new THREE.Shape();
+            wingShape.moveTo(0, 1); wingShape.lineTo(-1.5, -1); wingShape.lineTo(1.5, -1); wingShape.lineTo(0, 1);
+            const wing = new THREE.Mesh(new THREE.ExtrudeGeometry(wingShape, { depth: 0.1, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xaaaaaa }));
+            wing.position.y = -0.5; wing.rotation.x = Math.PI / 2; group.add(wing);
+            const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 0.8, 8), new THREE.MeshStandardMaterial({ color: 0xff4444 }));
+            engine.position.y = -1.5; group.add(engine);
+            return group;
+        }
+
+        function createSpaceStation() {
+            const group = new THREE.Group();
+            const hub = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 16), new THREE.MeshStandardMaterial({ color: 0xaaaaaa, metalness: 0.7, roughness: 0.5 }));
+            group.add(hub);
+            for (let i = 0; i < 4; i++) {
+                const panel = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 1.2), new THREE.MeshStandardMaterial({ color: 0x000088, metalness: 0.2, roughness: 0.8 }));
+                panel.position.x = Math.cos(i * Math.PI / 2) * 2.2;
+                panel.position.z = Math.sin(i * Math.PI / 2) * 2.2;
+                panel.rotation.y = i * Math.PI / 2;
+                group.add(panel);
+            }
+            return group;
+        }
+
+        function createSatellite() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1.5), new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.9, roughness: 0.2 }));
+            group.add(body);
+            const panelMaterial = new THREE.MeshStandardMaterial({ color: 0x000066 });
+            const panel1 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 1), panelMaterial);
+            panel1.position.x = 1.5; group.add(panel1);
+            const panel2 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 1), panelMaterial);
+            panel2.position.x = -1.5; group.add(panel2);
+            const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 8), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+            antenna.position.y = 1.2; group.add(antenna);
+            return group;
+        }
+
+        function createRocket() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 3, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.8, roughness: 0.3 }));
+            group.add(body);
+            const nose = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.8, 16), new THREE.MeshStandardMaterial({ color: 0xff0000 }));
+            nose.position.y = 1.9; group.add(nose);
+            for (let i = 0; i < 3; i++) {
+                const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.6), new THREE.MeshStandardMaterial({ color: 0x666666 }));
+                fin.position.setFromCylindricalCoords(0.5, i * 2 * Math.PI / 3, -1.2);
+                fin.lookAt(0, -1.2, 0);
+                group.add(fin);
+            }
+            return group;
+        }
+
+        function createSolarPanel() {
+            const group = new THREE.Group();
+            const frame = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 1.5), new THREE.MeshStandardMaterial({ color: 0x333333 }));
+            group.add(frame);
+            const cellMaterial = new THREE.MeshStandardMaterial({ color: 0x000088, metalness: 0.1, roughness: 0.9 });
+            for (let i = -2; i <= 2; i++) {
+                for (let j = -1; j <= 1; j++) {
+                    const cell = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.5), cellMaterial);
+                    cell.position.set(i * 0.6, 0.06, j * 0.6);
+                    group.add(cell);
+                }
+            }
+            return group;
+        }
+        
+        function createThermometer() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 2, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 }));
+            group.add(body);
+            const screen = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.5, 0.1), new THREE.MeshStandardMaterial({ color: 0x000000 }));
+            screen.position.set(0, 0.5, 0.1); group.add(screen);
+            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.15), new THREE.MeshStandardMaterial({ color: 0xff0000, metalness: 0.5 }));
+            tip.position.y = -1; group.add(tip);
+            return group;
+        }
+
+        function createHeartPump() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.SphereGeometry(0.8, 16, 16), new THREE.MeshStandardMaterial({ color: 0xff6666, roughness: 0.6 }));
+            group.add(body);
+            const tubeMaterial = new THREE.MeshStandardMaterial({ color: 0x666666 });
+            const tube1 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 8), tubeMaterial);
+            tube1.position.set(0.8, 0.5, 0); tube1.rotation.z = Math.PI / 4; group.add(tube1);
+            const tube2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.5, 8), tubeMaterial);
+            tube2.position.set(-0.8, 0.5, 0); tube2.rotation.z = -Math.PI / 4; group.add(tube2);
+            return group;
+        }
+
+        function createUVTracker() {
+            const group = new THREE.Group();
+            const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.3, 1.2), new THREE.MeshStandardMaterial({ color: 0x444444 }));
+            group.add(body);
+            const display = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.02, 0.4), new THREE.MeshStandardMaterial({ color: 0x00ff00, emissive: 0x00ff00, emissiveIntensity: 0.5 }));
+            display.position.y = 0.16; group.add(display);
+            const sensor = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), new THREE.MeshStandardMaterial({ color: 0xffff00 }));
+            sensor.position.set(0, 0.2, 0.5); group.add(sensor);
+            return group;
+        }
+
+        function createCelestialBody() {
+            const group = new THREE.Group();
+            const planet = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 32), new THREE.MeshStandardMaterial({ color: 0x4488ff, roughness: 0.4 }));
+            group.add(planet);
+            const ring = new THREE.Mesh(new THREE.RingGeometry(1.8, 2.4, 32), new THREE.MeshStandardMaterial({ color: 0xffaa44, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+            ring.rotation.x = Math.PI / 2.5; group.add(ring);
+            return group;
+        }
+
+        document.addEventListener('DOMContentLoaded', initializeGame);
+    </script>
+</body>
+</html>
